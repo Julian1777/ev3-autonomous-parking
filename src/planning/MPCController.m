@@ -3,7 +3,14 @@ classdef MPCController < handle
         opti
         N
         dt
-        track_width % MEASURE distance between left and right wheels
+        track_width % Distance between left and right wheels (m)
+        v_wheel_max
+        a_wheel_max
+        omega_max
+        alpha_max
+        Q
+        R
+        R_jerk
         X
         U
         x0
@@ -12,13 +19,29 @@ classdef MPCController < handle
     end
 
     methods
-        function obj = MPCController(N, dt, track_width)
+        function obj = MPCController(params_or_N, dt, track_width)
             import casadi.*
 
+            if isstruct(params_or_N)
+                params = params_or_N;
+            else
+                params = load_system_params();
+                params.mpc.N = params_or_N;
+                params.mpc.dt = dt;
+                params.robot.track_width = track_width;
+            end
+
             obj.opti = casadi.Opti();
-            obj.N = N;
-            obj.dt = dt;
-            obj.track_width = track_width;
+            obj.N = params.mpc.N;
+            obj.dt = params.mpc.dt;
+            obj.track_width = params.robot.track_width;
+            obj.v_wheel_max = params.mpc.v_wheel_max;
+            obj.a_wheel_max = params.mpc.a_wheel_max;
+            obj.omega_max = params.mpc.omega_max;
+            obj.alpha_max = params.mpc.alpha_max;
+            obj.Q = params.mpc.Q;
+            obj.R = params.mpc.R;
+            obj.R_jerk = params.mpc.R_jerk;
 
             % Decision variables
             obj.X = obj.opti.variable(5, N + 1); % [px; py; v; theta; omega]
@@ -44,9 +67,6 @@ classdef MPCController < handle
 
             l_half = obj.track_width / 2;
 
-            v_wheel_max = 0.30; % m/s
-            a_wheel_max = 0.45; % m/s^2
-
             % Anchor initial predicted state to current measured state
             obj.opti.subject_to(obj.X(:, 1) == obj.x0);
 
@@ -60,29 +80,21 @@ classdef MPCController < handle
             v = obj.X(3, :);
             omega = obj.X(5, :);
             % Ensure the robot doesn't exceed its wheel velocity limits
-            obj.opti.subject_to(-v_wheel_max <= v + l_half * omega <= v_wheel_max);
-            obj.opti.subject_to(-v_wheel_max <= v - l_half * omega <= v_wheel_max);
+            obj.opti.subject_to(-obj.v_wheel_max <= v + l_half * omega <= obj.v_wheel_max);
+            obj.opti.subject_to(-obj.v_wheel_max <= v - l_half * omega <= obj.v_wheel_max);
 
             % Coupled diff drive wheel acceleration limits:
             a = obj.U(1, :);
             alpha = obj.U(2, :);
-            obj.opti.subject_to(-a_wheel_max <= a + l_half * alpha <= a_wheel_max);
-            obj.opti.subject_to(-a_wheel_max <= a - l_half * alpha <= a_wheel_max);
+            obj.opti.subject_to(-obj.a_wheel_max <= a + l_half * alpha <= obj.a_wheel_max);
+            obj.opti.subject_to(-obj.a_wheel_max <= a - l_half * alpha <= obj.a_wheel_max);
 
-            % standalone bounds  for linear and angular accel
-            obj.opti.subject_to(-2.0 <= omega <= 2.0);
-            obj.opti.subject_to(-3.0 <= alpha <= 3.0);
+            % Standalone bounds for angular velocity and angular acceleration
+            obj.opti.subject_to(-obj.omega_max <= omega <= obj.omega_max);
+            obj.opti.subject_to(-obj.alpha_max <= alpha <= obj.alpha_max);
         end
 
         function set_cost(obj)
-            % State weights: [px, py, v, theta, omega]
-            Q = diag([60.0, 60.0, 0.8, 1.0, 0.5]);
-            % Control effort weights: [a, alpha]
-            R = diag([0.5, 0.5]);
-
-            % Jerk (control rate) penalty weights, delta_a, delta_alpha. higher values smoother curves
-            R_jerk = diag([2500.0, 100.0]);
-
             total_cost = 0;
             for k = 1:obj.N
                 state_error = obj.X(:, k) - obj.x_ref(:, k);
@@ -96,19 +108,19 @@ classdef MPCController < handle
                 end
 
                 total_cost = total_cost ...
-                           + state_error' * Q * state_error ...
-                           + u_k' * R * u_k ...
-                           + du' * R_jerk * du;
+                           + state_error' * obj.Q * state_error ...
+                           + u_k' * obj.R * u_k ...
+                           + du' * obj.R_jerk * du;
             end
 
             % Final step state cost
             final_error = obj.X(:, obj.N + 1) - obj.x_ref(:, obj.N + 1);
-            total_cost = total_cost + final_error' * Q * final_error;
+            total_cost = total_cost + final_error' * obj.Q * final_error;
 
             obj.opti.minimize(total_cost);
         end
 
-        function [u_opt, v_target] = solve(obj, current_state, reference_traj, prev_u)
+        function [u_opt, v_target, omega_target] = solve(obj, current_state, reference_traj, prev_u)
             if nargin < 4
                 prev_u = [0; 0]; % Default previous control input if not provided
             end
@@ -133,8 +145,9 @@ classdef MPCController < handle
             % First optimal control input [a, alpha]
             u_opt = U_sol(:, 1);
 
-            % Next desired linear velocity
+            % Next desired linear and angular velocities (from RK4 prediction)
             v_target = X_sol(3, 2);
+            omega_target = X_sol(5, 2);
         end
     end
 end

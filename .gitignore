@@ -2,3 +2,5 @@ docs/
 *.asv
 *.asv
 *.DS_Store
+src/planning/test/animate_parking.m
+*.mp4

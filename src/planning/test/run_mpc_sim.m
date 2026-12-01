@@ -2,18 +2,17 @@ clear; clc; close all;
 
 import casadi.*
 test_dir = fileparts(mfilename('fullpath'));
-
-mpc_dir = fileparts(test_dir);
+mpc_dir  = fileparts(test_dir);
+repo_dir = fileparts(fileparts(mpc_dir));
 
 addpath(mpc_dir);
+addpath(fullfile(repo_dir, 'config'));
 
-N  = 35;    % 3.5 seconds into the future
-dt = 0.1;   % Timestep (10 Hz control loop)
-track_width = 0.120; % CHANGE
-
-% LEGO Mindstorms physical parameters (used for wheel speed conversion)
-wheel_radius = 0.028; % CHANGE
-track_width  = 0.120; % CHANGE
+params = load_system_params();
+N            = params.mpc.N;
+dt           = params.mpc.dt;
+track_width  = params.robot.track_width;
+wheel_radius = params.robot.wheel_radius;
 
 % Initial state: [px; py; v; theta; omega] robot facing left
 state = [0.0; 0.0; 0.0; pi; 0.0];
@@ -35,10 +34,10 @@ target_pose = [x_center; y_center; 0.0; theta_bay; 0.0];
 reference_traj = repmat(target_pose, 1, N + 1);
 
 % Initialize MPC
-mpc = MPCController(N, dt, track_width);
+mpc = MPCController(params);
 
 
-num_steps = 120; % 8 seconds total
+num_steps = 120; % 12 seconds total
 traj      = zeros(5, num_steps + 1);
 controls  = zeros(2, num_steps);
 wheel_cmd = zeros(2, num_steps); % [omega_L; omega_R] in rad/s for Motion Control
@@ -49,8 +48,7 @@ u_prev = [0; 0]; % Initialize previous control input
 
 for i = 1:num_steps
     % Solve MPC
-    [u_opt, v_target] = mpc.solve(state, reference_traj, u_prev);
-   omega_cmd = state(5) + u_opt(2) * dt;
+    [u_opt, v_target, omega_cmd] = mpc.solve(state, reference_traj, u_prev);
 
     % Convert (v_target, omega_cmd) to Left/Right wheel angular velocities (rad/s)
     v_left  = v_target - (omega_cmd * track_width / 2);
@@ -65,12 +63,12 @@ for i = 1:num_steps
     u_prev = u_opt;
 
     fprintf('Step %2d | Pos: (%.2f, %.2f) | Theta: %.2f rad | v: %.2f m/s | w: %.2f rad/s\n', ...
-            i, state(1), state(2), state(3), state(4), omega_cmd);
+            i, state(1), state(2), state(4), state(3), omega_cmd);
 end
 
 % plot results
-robot_length = 0.20; % m (adjust to your Mindstorms chassis length)
-robot_width  = 0.15; % m (adjust to your Mindstorms chassis width)
+robot_length = params.robot.length;
+robot_width  = params.robot.width;
 
 figure('Name', 'LEGO Mindstorms Box-Parking Trajectory', 'Position', [100, 100, 900, 400]);
 

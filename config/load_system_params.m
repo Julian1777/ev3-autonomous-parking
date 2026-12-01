@@ -1,0 +1,27 @@
+function params = load_system_params()
+% LOAD_SYSTEM_PARAMS Central configuration for robot, MPC, and control parameters.
+
+    %% Physical LEGO Mindstorms robot parameters (measure on actual hardware)
+    params.robot.wheel_radius = 0.028; % m (CHANGE after measuring)
+    params.robot.track_width  = 0.120; % m, distance between left and right wheels (CHANGE)
+    params.robot.length       = 0.20;  % m, chassis length (CHANGE)
+    params.robot.width        = 0.15;  % m, chassis width (CHANGE)
+
+    %% MPC horizon & timing
+    params.mpc.N  = 35;  % Prediction steps (3.5 s lookahead at dt = 0.1 s)
+    params.mpc.dt = 0.1; % Timestep in seconds (10 Hz control loop)
+
+    %% MPC physical constraints
+    params.mpc.v_wheel_max = 0.30; % m/s, max linear speed of each wheel
+    params.mpc.a_wheel_max = 0.45; % m/s^2, max linear acceleration of each wheel
+    params.mpc.omega_max   = 2.0;  % rad/s, max robot angular velocity
+    params.mpc.alpha_max   = 3.0;  % rad/s^2, max robot angular acceleration
+
+    %% MPC cost weights
+    % State weights: [px, py, v, theta, omega]
+    params.mpc.Q = diag([60.0, 60.0, 0.8, 1.0, 0.5]);
+    % Control effort weights: [a, alpha]
+    params.mpc.R = diag([0.5, 0.5]);
+    % Jerk (control rate) penalty weights: [delta_a, delta_alpha]
+    params.mpc.R_jerk = diag([2500.0, 100.0]);
+end
