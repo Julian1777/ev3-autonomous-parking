@@ -44,12 +44,12 @@ classdef MPCController < handle
             obj.R_jerk = params.mpc.R_jerk;
 
             % Decision variables
-            obj.X = obj.opti.variable(5, N + 1); % [px; py; v; theta; omega]
-            obj.U = obj.opti.variable(2, N);     % [a; alpha] across N steps
+            obj.X = obj.opti.variable(5, obj.N + 1); % [px; py; v; theta; omega]
+            obj.U = obj.opti.variable(2, obj.N);     % [a; alpha] across N steps
 
             % Parameters passed at each timestep
             obj.x0    = obj.opti.parameter(5, 1);     % Current robot state
-            obj.x_ref = obj.opti.parameter(5, N + 1); % Reference parking trajectory
+            obj.x_ref = obj.opti.parameter(5, obj.N + 1); % Reference parking trajectory
             obj.u_prev = obj.opti.parameter(2, 1);     % Previous control input a, alpha
 
             % Build optimization problem
