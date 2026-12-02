@@ -5,7 +5,7 @@ function [mc, pwm, state] = Motion_control_step(mc, cmd, ticks, p)
 
 % 1) read encoders to update where the robot is (X:y:theta) and how fast
 % its moving 
-[mc, state] = mc_odometry(mc, ticks, p);
+[mc, state] = Wheel_odemetry(mc, ticks, p);
 
 
 % 2) Convert MPC command acceleration and yaw rate into v, omega
@@ -19,11 +19,11 @@ mc.v_ref = min(max(mc.v_ref, -p.v_max), p.v_max);
 
 % 3) Differential-drive inverse kinematics in order to calcaulte how much
 % the left and right wheel need to move 
-w_ref = mc_inverse_kinematics(mc.v_ref, omega, p);
+w_ref = Drive_inverse_kinematics(mc.v_ref, omega, p);
 
 
 
 % 4) Wheel velocity PI + feedforward in order to calculate the motor power
 % needed
-[mc, pwm] = mc_wheel_pi(mc, w_ref, p);
+[mc, pwm] = Wheel_velocity_controller(mc, w_ref, p);
 end
