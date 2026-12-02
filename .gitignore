@@ -1,5 +1,9 @@
 docs/
+HEAD
 *.asv
 *.asv
 *.DS_Store
 src/planning/test/animate_parking.m
+
+.DS_Store
+b82a4c2 (Ignore macOS .DS_Store files)
