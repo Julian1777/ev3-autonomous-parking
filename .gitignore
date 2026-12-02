@@ -6,4 +6,8 @@ HEAD
 src/planning/test/animate_parking.m
 
 .DS_Store
+ HEAD
 b82a4c2 (Ignore macOS .DS_Store files)
+
+*.asv
+a2e92b6 (Ignore MATLAB autosave files)
