@@ -30,4 +30,7 @@ function params = load_system_params()
     params.mpc.standoff_dist   = 0.30;         % m, distance in front of bay entrance for Stage 1
     params.mpc.stage1_pos_tol  = 0.05;         % m, position tolerance to switch to Stage 2
     params.mpc.stage1_ang_tol  = deg2rad(10);  % rad, heading tolerance to switch to Stage 2
+    params.mpc.final_pos_tol   = 0.03;         % m, position tolerance for parking complete
+    params.mpc.final_ang_tol   = deg2rad(5);   % rad, heading tolerance for parking complete
+    params.mpc.final_vel_tol   = 0.02;         % m/s, speed tolerance for parking complete
 end

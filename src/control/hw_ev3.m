@@ -1,4 +1,4 @@
-classdef Ev3_interface < handle
+classdef hw_ev3 < handle
 % Connects MATLAB to the physical LEGO EV3 brick to read encoders and spin the motors
 
     % Private variables stored inside this object so all methods below can access them
@@ -29,7 +29,7 @@ classdef Ev3_interface < handle
 
         % Sends power commands (-100 to +100) to the left and right motors
         function setPWM(obj, pwm)
-            pwm = round(min(max(pwm(:), -obj.p.pwm_max), obj.p.pwm_max));
+            pwm = round(min(max(pwm(:), -obj.p.pwm_max), obj.p.pwm_max)) .* obj.p.motor_dir(:);
             obj.mL.Speed = pwm(1);   % set left motor power
             obj.mR.Speed = pwm(2);   % set right motor power
             start(obj.mL);           % tell left motor to run at that speed

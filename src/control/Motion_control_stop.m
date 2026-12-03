@@ -6,6 +6,3 @@ mc.v_ref = 0;
 mc.I = [0; 0]; %wipes the accumulated PI integral for both wheels 
 
 end
-
-
-d

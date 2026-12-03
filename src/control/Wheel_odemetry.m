@@ -6,7 +6,7 @@ ticks = ticks(:);   % force ticks into a vertical [left; right] column vector
 % first loop to just save ticks 
 if isempty(mc.ticks_prev)
     mc.ticks_prev = ticks;
-    state = [mc.pose; mc.v; mc.omega];
+    state = [mc.pose(1); mc.pose(2); mc.v; mc.pose(3); mc.omega];
     return
 end
 
@@ -32,7 +32,7 @@ dtheta = (dR - dL) / p.track_width;  % angle the robot turned [rad]
 th_mid     = mc.pose(3) + dtheta / 2;                    % average heading during this step
 mc.pose(1) = mc.pose(1) + ds * cos(th_mid);              % updates the x position 
 mc.pose(2) = mc.pose(2) + ds * sin(th_mid);              % updates the y poistion 
-mc.pose(3) = atan2(sin(mc.pose(3) + dtheta), cos(mc.pose(3) + dtheta)); ]
+mc.pose(3) = atan2(sin(mc.pose(3) + dtheta), cos(mc.pose(3) + dtheta));
 
 
 

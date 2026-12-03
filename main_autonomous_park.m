@@ -20,8 +20,10 @@ perc_state = [];
 mpc = MPCController(params); %mpc controller setup, with 0,0 previous controls
 u_prev = [0; 0];
 
-%% Control / Hardware setup (TODO: Motion Control)
-% TODO: initialize LEGO Mindstorms connection, motors, and reset encoders
+%% Control / Hardware setup
+mc_params = Motion_control_params();
+mc = Motion_control_init(mc_params, [0; 0; 0]);
+hw = hw_ev3(mc_params, 'usb');
 state = [0.0; 0.0; 0.0; 0.0; 0.0]; % [px; py; v; theta; omega]
 
 stage = 'SEARCHING';
@@ -38,8 +40,9 @@ t_start = tic;
 for i = 1:max_steps
     loop_t = tic;
 
-    % Read robot state from odometry (TODO: replace with encoder odometry)
-    % state = read_odometry();
+    % Read robot state from encoder odometry
+    ticks = hw.readTicks();
+    [mc, state] = Wheel_odemetry(mc, ticks, mc_params);
     robotPose = [state(1), state(2), state(4)];
 
     % Perception (only needed until target is latched)
@@ -61,6 +64,7 @@ for i = 1:max_steps
                 target_heading = theta_bay;
             end
 
+            % increase standoff distance if the robot is too close to the parking space, and needs more space to maneuver
             staging_xy  = entranceWorld - params.mpc.standoff_dist * [cos(theta_bay), sin(theta_bay)];
             goal_stage1 = [staging_xy(1); staging_xy(2); 0.0; target_heading; 0.0];
             goal_park   = [x_center; y_center; 0.0; target_heading; 0.0];
@@ -73,6 +77,7 @@ for i = 1:max_steps
         end
     end
 
+    % ADJUST pos and ang error tolerances, if the robot makes too many small adjustments
     % Stage switching approach, parking, done
     if strcmp(stage, 'APPROACH')
         pos_err = norm(state(1:2) - goal_stage1(1:2));
@@ -85,7 +90,7 @@ for i = 1:max_steps
     elseif strcmp(stage, 'PARKING')
         final_pos_err = norm(state(1:2) - goal_park(1:2));
         final_ang_err = abs(atan2(sin(state(4) - target_heading), cos(state(4) - target_heading)));
-        if final_pos_err < 0.01 && final_ang_err < deg2rad(2) && abs(state(3)) < 0.01
+        if final_pos_err < params.mpc.final_pos_tol && final_ang_err < params.mpc.final_ang_tol && abs(state(3)) < params.mpc.final_vel_tol
             stage = 'DONE';
             fprintf('Parking complete at step %d.\n', i);
             break;
@@ -98,17 +103,17 @@ for i = 1:max_steps
     [u_opt, v_target, omega_cmd] = mpc.solve(state, reference_traj, u_prev);
     u_prev = u_opt;
 
-    % Convert (v_target, omega_cmd) to wheel angular velocities (rad/s)
-    v_left  = v_target - (omega_cmd * params.robot.track_width / 2);
-    v_right = v_target + (omega_cmd * params.robot.track_width / 2);
-    omega_L = v_left / params.robot.wheel_radius;
-    omega_R = v_right / params.robot.wheel_radius;
-
-    % 6. Send wheel commands to robot (TODO: Motion Control)
-    % set_wheel_velocities(omega_L, omega_R);
+    % Send wheel commands to robot
+    a_cmd = min(max(u_opt(1), -mc_params.a_max), mc_params.a_max);
+    w_cmd = min(max(u_opt(2), -mc_params.w_max), mc_params.w_max);
+    mc.v_ref = min(max(mc.v_ref + a_cmd * mc_params.dt, -mc_params.v_max), mc_params.v_max);
+    w_ref = Drive_inverse_kinematics(mc.v_ref, w_cmd, mc_params);
+    [mc, pwm] = Wheel_velocity_controller(mc, w_ref, mc_params);
+    hw.setPWM(pwm);
 
     traj(:, i + 1) = state;
     pause(max(0, dt - toc(loop_t)));
 end
 
-% TODO: stop_motors();
+mc = Motion_control_stop(mc);
+hw.stop();

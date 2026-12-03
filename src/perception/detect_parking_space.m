@@ -27,7 +27,9 @@ if size(I, 3) == 1
 end
 
 G = medfilt2(rgb2gray(I), [3 3]);
-BW = G < graythresh(G);
+threshold = graythresh(G);
+thresholdMask = G < threshold;
+BW = thresholdMask;
 BW = bwareaopen(BW, 25);
 BW = imclose(BW, strel('square', 3));
 CC = bwconncomp(BW);
@@ -50,7 +52,7 @@ for k = 1:CC.NumObjects
     end
 
     % Transform just the convex hull, not every component pixel.
-    if range(cc) < 3 || range(rr) < 3
+    if max(cc) - min(cc) < 3 || max(rr) - min(rr) < 3
         continue;
     end
     if rank([double(cc) - mean(cc), double(rr) - mean(rr)]) < 2
@@ -170,6 +172,8 @@ out.targetValid = false;
 out.targetPoseRobot = [NaN NaN NaN];
 out.targetPoseWorld = [NaN NaN NaN];
 out.entranceRobot = [NaN NaN];
+out.entranceWorld = [NaN NaN];
+out.cornersWorld = nan(4, 2);
 out.status = 'searching';
 out.motionAuthorized = false;
 
@@ -196,12 +200,16 @@ else
     angle = chosen.heading;
     associationFrame = 'robot';
     world = [NaN NaN NaN];
+    entranceW = [NaN NaN];
+    cornersW = nan(4, 2);
 
     if ~isempty(robotPose)
         R = [cos(robotPose(3)) -sin(robotPose(3)); sin(robotPose(3)) cos(robotPose(3))];
         pos = (R * pos')' + robotPose(1:2);
         angle = wrap_angle(angle + robotPose(3));
         world = [pos angle];
+        entranceW = (R * chosen.entranceRobot')' + robotPose(1:2);
+        cornersW = (R * chosen.cornersRobot')' + robotPose(1:2);
         associationFrame = 'world';
     end
 
@@ -227,12 +235,17 @@ else
         out.targetPoseRobot = [chosen.centreRobot chosen.heading];
         out.entranceRobot = chosen.entranceRobot;
         out.targetPoseWorld = world;
+        out.entranceWorld = entranceW;
+        out.cornersWorld = cornersW;
     end
 end
 
 % Raw coordinates are intentionally not averaged across moving robot frames.
 % Temporal confirmation reduces flicker but is NOT a global slot tracker.
 debug.image = I;
+debug.gray = G;
+debug.threshold = threshold;
+debug.thresholdMask = thresholdMask;
 debug.mask = BW;
 end
 
