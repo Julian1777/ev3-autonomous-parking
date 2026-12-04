@@ -2,9 +2,9 @@ function params = load_system_params()
 % LOAD_SYSTEM_PARAMS Central configuration for robot, MPC, and control parameters.
 
     %% Physical LEGO Mindstorms robot parameters (measure on actual hardware)
-    params.robot.wheel_radius = 0.028; % m MEASURE
-    params.robot.track_width  = 0.120; % m, distance between left and right wheels CHANGE
-    params.robot.length       = 0.20;  % m, chassis length CHANGE
+    params.robot.wheel_radius = 0.026; % m MEASURE
+    params.robot.track_width  = 0.15; % m, distance between left and right wheels CHANGE
+    params.robot.length       = 0.21;  % m, chassis length CHANGE
     params.robot.width        = 0.15;  % m, chassis width CHANGE
 
     %% MPC horizon & timing

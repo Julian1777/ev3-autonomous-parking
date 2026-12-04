@@ -24,9 +24,9 @@ p.motor_dir = [1 1];         % flip a sign if a motor is mounted mirrored
 
 
 % --- Limiting to a controlled speed (variable to change) -------------------------------------------------------------
-p.v_max = sys.mpc.v_max;     % [m/s]   forward/back
+p.v_max = sys.mpc.v_wheel_max; % [m/s]   forward/back, bounded by wheel speed
 p.w_max = sys.mpc.omega_max; % [rad/s] max yaw rate
-p.a_max = sys.mpc.a_max;     % [m/s^2] max linear acceleration
+p.a_max = sys.mpc.a_wheel_max; % [m/s^2] max linear acceleration, bounded by wheel acceleration
 p.pwm_max = 100;             % [%]     
 p.wheel_w_max = 12;          % [rad/s] max usable wheel speed
 

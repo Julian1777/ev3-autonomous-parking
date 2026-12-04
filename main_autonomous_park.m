@@ -23,7 +23,7 @@ u_prev = [0; 0];
 %% Control / Hardware setup
 mc_params = Motion_control_params();
 mc = Motion_control_init(mc_params, [0; 0; 0]);
-hw = hw_ev3(mc_params, 'usb'); % 'usb' (cable), 'bt', or 'wifi'
+hw = hw_ev3(mc_params, 'bt'); % 'usb' (cable), 'bt', or 'wifi'
 state = [0.0; 0.0; 0.0; 0.0; 0.0]; % [px; py; v; theta; omega]
 
 stage = 'SEARCHING';
