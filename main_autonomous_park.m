@@ -14,7 +14,7 @@ S = load('robot_camera_calibration.mat', 'cal');
 cal = S.cal;
 cfg = parking_config();
 perc_state = [];
-% cam = webcam(...); % TODO: set robot webcam
+cam = webcam(1); % webcam connected to MacBook
 
 %% Planning setup
 mpc = MPCController(params); %mpc controller setup, with 0,0 previous controls
@@ -23,7 +23,7 @@ u_prev = [0; 0];
 %% Control / Hardware setup
 mc_params = Motion_control_params();
 mc = Motion_control_init(mc_params, [0; 0; 0]);
-hw = hw_ev3(mc_params, 'usb');
+hw = hw_ev3(mc_params, 'usb'); % 'usb' (cable), 'bt', or 'wifi'
 state = [0.0; 0.0; 0.0; 0.0; 0.0]; % [px; py; v; theta; omega]
 
 stage = 'SEARCHING';
@@ -47,7 +47,7 @@ for i = 1:max_steps
 
     % Perception (only needed until target is latched)
     if strcmp(stage, 'SEARCHING')
-        % I = snapshot(cam); % TODO: capture frame from robot camera
+        I = snapshot(cam);
         timestamp = toc(t_start);
         [out, perc_state] = detect_parking_space(I, cal, cfg, perc_state, timestamp, robotPose);
 
