@@ -52,7 +52,11 @@ for k = 1:CC.NumObjects
     end
 
     % Transform just the convex hull, not every component pixel.
+<<<<<<< Updated upstream
     if max(cc) - min(cc) < 3 || max(rr) - min(rr) < 3
+=======
+    if (max(cc) - min(cc)) < 3 || (max(rr) - min(rr)) < 3
+>>>>>>> Stashed changes
         continue;
     end
     if rank([double(cc) - mean(cc), double(rr) - mean(rr)]) < 2
@@ -133,8 +137,15 @@ for k = 1:CC.NumObjects
         largest = max([blobs.Area]) / numel(foreground);
     end
     fraction = nnz(foreground) / numel(foreground);
+    graySpread = max(gray(:)) - min(gray(:));
+
+if graySpread <= 1e-10
+    E = false(size(gray));
+else
     E = edge(gray, 'Canny');
-    edgeFraction = nnz(E) / numel(E);
+end
+
+edgeFraction = nnz(E) / numel(E);
 
     if largest >= cfg.occupiedBlobFraction
         occupancy = 'occupied';
