@@ -7,6 +7,20 @@ function params = load_system_params()
     params.robot.length       = 0.21;  % m, chassis length CHANGE
     params.robot.width        = 0.15;  % m, chassis width CHANGE
 
+    %% Camera mount and robot start
+    params.camera.mount = 'onboard'; % 'fixed' table camera or 'onboard'
+    params.robot.initial_pose = [0; 0; 0]; % [world x (m); world y (m); CCW heading (rad)]
+
+    %% Camera calibration (run run_robot_camera_calibration from anywhere)
+    params.camera.image_size = [720 1280];   % [height width] of the LifeCam
+    params.calibration.warmup_s = 3;         % s of live preview so auto-exposure settles
+    params.calibration.image_file  = 'media/calibration/calibration_frame.png';
+    params.calibration.points_file = 'src/perception/calibration_points.csv';
+    % Measured parking bay (OUTER tape extents) and tape width, metres
+    params.bay.slot_width = 0.18;
+    params.bay.slot_depth = 0.26;
+    params.bay.tape_width = 0.02;
+
     %% MPC horizon & timing
     params.mpc.N  = 35;  % Prediction steps (3.5 s lookahead at dt = 0.1 s)
     params.mpc.dt = 0.1; % Timestep in seconds (10 Hz control loop)
@@ -19,14 +33,14 @@ function params = load_system_params()
 
     %% MPC cost weights
     % State weights: [px, py, v, theta, omega]
-    params.mpc.Q = diag([60.0, 60.0, 0.8, 1.0, 0.5]);
+    params.mpc.Q = diag([60.0, 210.0, 0.8, 1.0, 0.5]);
     % Control effort weights: [a, alpha]
     params.mpc.R = diag([0.5, 0.5]);
     % Jerk (control rate) penalty weights: [delta_a, delta_alpha]
-    params.mpc.R_jerk = diag([2500.0, 100.0]);
+    params.mpc.R_jerk = diag([2500.0, 30.0]);
 
     %% Two-stage parking parameters
-    params.mpc.park_mode       = 'reverse';      % 'front' or 'reverse'
+    params.mpc.park_mode       = 'front';      % 'front' or 'reverse'
     params.mpc.standoff_dist   = 0.30;         % m, distance in front of bay entrance for Stage 1
     params.mpc.stage1_pos_tol  = 0.05;         % m, position tolerance to switch to Stage 2
     params.mpc.stage1_ang_tol  = deg2rad(10);  % rad, heading tolerance to switch to Stage 2

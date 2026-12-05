@@ -1,5 +1,8 @@
-function [mc, state] = Wheel_odemetry(mc, ticks, p)
+function [mc, state] = Wheel_odemetry(mc, ticks, p, sample_dt)
 % Uses wheel encoder ticks to track the robot's [x; y; theta] position and speed
+if nargin < 4
+    sample_dt = p.dt;
+end
 
 ticks = ticks(:);   % force ticks into a vertical [left; right] column vector
 
@@ -37,12 +40,12 @@ mc.pose(3) = atan2(sin(mc.pose(3) + dtheta), cos(mc.pose(3) + dtheta));
 
 
 % Calculate current wheel speeds [rad/s] and overall robot speed [m/s] & turn rate [rad/s]
-mc.w_meas = dphi / p.dt;                                                  
+mc.w_meas = dphi / sample_dt;
 mc.v      = p.wheel_radius * (mc.w_meas(1) + mc.w_meas(2)) / 2;           
 mc.omega  = p.wheel_radius * (mc.w_meas(2) - mc.w_meas(1)) / p.track_width; % turn rate of the robot
 
 
 
 % Pack everything into the 5-element state vector expected by the MPC
-state = [mc.pose; mc.v; mc.omega];
+state = [mc.pose(1:2); mc.v; mc.pose(3); mc.omega];
 end

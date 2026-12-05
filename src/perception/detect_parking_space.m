@@ -1,6 +1,8 @@
 function [out, state, debug] = detect_parking_space(I, cal, cfg, state, timestamp, robotPose)
-% Single-frame perception for a camera rigidly mounted on a moving robot.
-% robotPose OPTIONAL: synchronized [worldX worldY worldYaw]. NEVER assume zero.
+% Single-frame perception using a calibrated ground plane.
+% cfg.cameraMount='fixed' means the homography already maps directly to world.
+% robotPose OPTIONAL: synchronized [worldX worldY worldYaw].
+% Slot geometry uses out.frame, including the legacy *Robot field names.
 % state: [] on first frame, then pass the returned state on each call.
 % timestamp: monotonic capture time in seconds (e.g. toc(clock)).
 % Returns all candidate statuses; target only after stable free observations.
@@ -9,6 +11,7 @@ if nargin < 6
     robotPose = [];
 end
 assert(isscalar(timestamp) && isfinite(timestamp), 'Invalid timestamp.');
+fixedCamera = isfield(cfg, 'cameraMount') && strcmp(cfg.cameraMount, 'fixed');
 
 if ~isempty(robotPose)
     assert(numel(robotPose) == 3 && all(isfinite(robotPose(:))), 'Invalid robot pose.');
@@ -38,12 +41,16 @@ slots = struct('cornersRobot', {}, 'cornersImage', {}, 'entranceRobot', {}, ...
     'centreRobot', {}, 'heading', {}, 'occupancy', {}, 'foregroundFraction', {}, ...
     'largestBlobFraction', {}, 'edgeFraction', {}, 'score', {});
 N = cfg.canonicalSize;
+candidateStage = zeros(CC.NumObjects, 1);
+candidateSize = nan(CC.NumObjects, 2);
+candidateCorners = cell(CC.NumObjects, 1);
 
 for k = 1:CC.NumObjects
     pix = CC.PixelIdxList{k};
     if numel(pix) < cfg.minComponentPixels
         continue;
     end
+    candidateStage(k) = 1;
     [rr, cc] = ind2sub(size(BW), pix);
 
     % A clipped tape component cannot certify a fully visible bay.
@@ -52,11 +59,7 @@ for k = 1:CC.NumObjects
     end
 
     % Transform just the convex hull, not every component pixel.
-<<<<<<< Updated upstream
     if max(cc) - min(cc) < 3 || max(rr) - min(rr) < 3
-=======
-    if (max(cc) - min(cc)) < 3 || (max(rr) - min(rr)) < 3
->>>>>>> Stashed changes
         continue;
     end
     if rank([double(cc) - mean(cc), double(rr) - mean(rr)]) < 2
@@ -70,10 +73,14 @@ for k = 1:CC.NumObjects
     end
 
     [Q, dims] = minimum_rectangle(ground);
+    candidateStage(k) = 2;
+    candidateSize(k, :) = sort(dims);
+    candidateCorners{k} = Q;
     expected = sort([cal.slotWidth cal.slotDepth]);
     if any(abs(sort(dims) - expected) ./ expected > cfg.sizeTolerance)
         continue;
     end
+    candidateStage(k) = 3;
     if ~all(inpolygon(Q(:, 1), Q(:, 2), cal.validGroundPolygon(:, 1), cal.validGroundPolygon(:, 2)))
         continue;
     end
@@ -83,6 +90,7 @@ for k = 1:CC.NumObjects
            imageQ(:, 2) < 4 | imageQ(:, 2) > size(I, 1) - 3)
         continue;
     end
+    candidateStage(k) = 4;
 
     canonical = [1 1; N 1; N N; 1 N];
     H = fitgeotform2d(imageQ, canonical, 'projective');
@@ -105,6 +113,7 @@ for k = 1:CC.NumObjects
     if min(closed) < cfg.wallCoverage || opening > cfg.maxOpeningCoverage
         continue;
     end
+    candidateStage(k) = 5;
 
     % Measure the actual opening-to-back depth to reject swapped dimensions.
     if side == 1 || side == 3
@@ -115,6 +124,7 @@ for k = 1:CC.NumObjects
     if any(abs(measured - [cal.slotWidth cal.slotDepth]) ./ [cal.slotWidth cal.slotDepth] > cfg.sizeTolerance)
         continue;
     end
+    candidateStage(k) = 6;
 
     % Exclude tape itself. This leaves a small untested band near walls.
     insetX = ceil((cal.tapeWidth + 0.003) / dims(1) * N);
@@ -150,7 +160,7 @@ edgeFraction = nnz(E) / numel(E);
     if largest >= cfg.occupiedBlobFraction
         occupancy = 'occupied';
     elseif fraction <= cfg.freeForegroundFraction && edgeFraction <= cfg.maxFreeEdgeFraction ...
-            && floorLevel > 0.55 && cfg.validatedAppearance
+            && floorLevel > 0.55
         occupancy = 'free';
     else
         occupancy = 'unknown';
@@ -176,6 +186,9 @@ end
 
 out.timestamp = timestamp;
 out.frame = 'robot';
+if fixedCamera
+    out.frame = 'world';
+end
 out.units = 'metres/radians';
 out.slots = slots;
 out.slotDetected = ~isempty(slots);
@@ -204,7 +217,11 @@ if isempty(free)
     end
 else
     % Choose nearest visible free candidate. No persistent global map here.
-    distances = arrayfun(@(j) norm(slots(j).entranceRobot), free);
+    origin = [0 0];
+    if fixedCamera && ~isempty(robotPose)
+        origin = robotPose(1:2);
+    end
+    distances = arrayfun(@(j) norm(slots(j).entranceRobot - origin), free);
     [~, i] = min(distances);
     chosen = slots(free(i));
     pos = chosen.centreRobot;
@@ -214,7 +231,12 @@ else
     entranceW = [NaN NaN];
     cornersW = nan(4, 2);
 
-    if ~isempty(robotPose)
+    if fixedCamera
+        world = [pos angle];
+        entranceW = chosen.entranceRobot;
+        cornersW = chosen.cornersRobot;
+        associationFrame = 'world';
+    elseif ~isempty(robotPose)
         R = [cos(robotPose(3)) -sin(robotPose(3)); sin(robotPose(3)) cos(robotPose(3))];
         pos = (R * pos')' + robotPose(1:2);
         angle = wrap_angle(angle + robotPose(3));
@@ -243,8 +265,17 @@ else
     if state.count >= cfg.requiredFrames
         out.targetValid = true;
         out.status = 'free_target';
-        out.targetPoseRobot = [chosen.centreRobot chosen.heading];
-        out.entranceRobot = chosen.entranceRobot;
+        if fixedCamera && ~isempty(robotPose)
+            c = cos(robotPose(3));
+            s = sin(robotPose(3));
+            worldToRobot = [c, -s; s, c]; % Applied to row vectors.
+            out.targetPoseRobot = [(pos - robotPose(1:2)) * worldToRobot, ...
+                wrap_angle(angle - robotPose(3))];
+            out.entranceRobot = (entranceW - robotPose(1:2)) * worldToRobot;
+        elseif ~fixedCamera
+            out.targetPoseRobot = [chosen.centreRobot chosen.heading];
+            out.entranceRobot = chosen.entranceRobot;
+        end
         out.targetPoseWorld = world;
         out.entranceWorld = entranceW;
         out.cornersWorld = cornersW;
@@ -258,6 +289,15 @@ debug.gray = G;
 debug.threshold = threshold;
 debug.thresholdMask = thresholdMask;
 debug.mask = BW;
+stageLabels = {'clipped or degenerate', 'dimensions out of tolerance', ...
+    'outside calibrated area or frame', 'tape outline incomplete', ...
+    'opening on wrong side', 'detected'};
+acceptedForCheck = candidateStage > 0;
+debug.candidates = table(candidateStage(acceptedForCheck), ...
+    candidateSize(acceptedForCheck, 1), candidateSize(acceptedForCheck, 2), ...
+    reshape(stageLabels(candidateStage(acceptedForCheck)), [], 1), ...
+    candidateCorners(acceptedForCheck), ...
+    'VariableNames', {'Stage', 'ShortSideMetres', 'LongSideMetres', 'Result', 'CornersRobot'});
 end
 
 function [Q, dims] = minimum_rectangle(P)

@@ -13,59 +13,17 @@ The goal of this project is to autonomously detect an empty parking bay using ca
 
 ---
 
-# Autonomous Box Parking — Roadmap
+## EV3 USB connection on macOS
 
-## 1. System Setup
-- [x] Establish MATLAB project structure and shared Git repository.
-- [ ] Define module interfaces, data structures, and coordinate frames.
-- [ ] Establish MATLAB-to-robot communication.
-- [x] Build the physical parking bay and configure the camera.
+Connect one powered EV3 brick by USB and run `run('src/test_connection.m')`
+from the repository root in MATLAB. The test stops the motors and reads both
+wheel encoders. Turn the wheels by hand during the test to check that the
+readings change.
 
-## 2. Perception
-- [ ] Calibrate camera and determine intrinsic/extrinsic parameters.
-- [ ] Implement image undistortion and Bird's-Eye View transformation.
-- [ ] Detect parking bay boundaries and extract four corners.
-- [ ] Transform pixel coordinates into robot/world coordinates.
-- [ ] Calculate target parking position and orientation.
-- [ ] Implement temporal filtering for stable detection.
-- [ ] Implement optional CNN/U-Net-based detection and occupancy classification.
-
-## 3. Planning & MPC
-- [x] Implement smooth reference path generation between initial and target poses.
-- [x] Develop the four-state kinematic robot model.
-- [x] Implement MPC prediction model, cost function, and constraints.
-- [x] Generate velocity and angular velocity control commands.
-- [ ] Build MATLAB/Simulink simulation environment.
-- [ ] Tune MPC parameters and validate different parking approaches.
-- [ ] Optimize real-time execution and implement optional dynamic replanning.
-
-## 4. Motion Control
-- [ ] Configure motors, encoders, and determine robot parameters.
-- [ ] Implement differential-drive inverse kinematics.
-- [ ] Implement encoder-based robot odometry.
-- [ ] Develop and tune independent PI/PID wheel velocity controllers.
-- [ ] Implement PWM control, anti-windup, and feedforward compensation.
-- [ ] Provide continuous robot state feedback to MPC.
-
-## 5. System Integration
-- [ ] Connect Perception, Planning/MPC, and Motion Control.
-- [ ] Integrate all modules into a master MATLAB control loop.
-- [ ] Validate coordinate frames, communication, and data flow.
-- [ ] Verify real-time execution and closed-loop feedback.
-- [ ] Test complete autonomous parking operation.
-
-## 6. Testing & Validation
-- [ ] Perform physical parking trials from different initial positions and orientations.
-- [ ] Evaluate parking accuracy, trajectory tracking, and heading error.
-- [ ] Analyze perception stability and controller performance.
-- [ ] Tune system parameters based on physical test results.
-- [ ] Validate repeatability and reliability of autonomous parking.
-
-## 7. Documentation & Deliverables
-- [ ] Compile experimental results and performance plots.
-- [ ] Document system architecture and module implementations.
-- [ ] Prepare final technical report.
-- [ ] Prepare final presentation.
+The first run builds the USB HID bridge using the C compiler from Apple's
+Xcode Command Line Tools. Install the tools with `xcode-select --install` in
+Terminal if needed. The bridge uses the EV3's stock firmware and macOS IOKit
+without the MathWorks EV3 add-on.
 
 ---
 

@@ -1,73 +1,60 @@
 clear; clc; close all;
 
-fprintf('LEGO EV3 Native Bluetooth Test\n');
+fprintf('LEGO EV3 USB Connection Test\n');
 
-%% Add repository paths
 script_dir = fileparts(mfilename('fullpath'));
 repo_dir = fileparts(script_dir);
-addpath(genpath(repo_dir));
+addpath(fullfile(repo_dir, 'config'));
+addpath(fullfile(script_dir, 'control'));
 
-fprintf('Repository: %s\n', repo_dir);
+testUsbConnection(Motion_control_params());
 
-if isempty(which('hw_ev3'))
-    error('hw_ev3.m is not accessible on the MATLAB path.');
-end
-if isempty(which('serialport'))
-    error(['MATLAB serialport is unavailable. The LEGO Mindstorms support ' ...
-        'package is not needed; serialport access requires Instrument Control Toolbox.']);
-end
+function testUsbConnection(hw_params)
+    fprintf('Connecting to EV3 over USB...\n');
+    hw = hw_ev3(hw_params, 'usb');
+    connection_cleanup = onCleanup(@() delete(hw));
+    hw.stop(false);
+    fprintf('USB connection initialized.\n');
 
-%% Initialize only the parameters required by the hardware interface
-hw_params.ports = {'B', 'C'};
-hw_params.motor_dir = [1 1];
-hw_params.pwm_max = 100;
-
-fprintf('\nEV3 Bluetooth serial devices:\n');
-serial_ports = [dir('/dev/cu.EV3*'); dir('/dev/tty.EV3*')];
-if isempty(serial_ports)
-    fprintf('  No standard EV3 device path found; enter the path if known.\n');
-else
-    for i = 1:numel(serial_ports)
-        fprintf('  /dev/%s\n', serial_ports(i).name);
+    fprintf('Reading wheel encoders on ports %s and %s.\n', hw_params.ports{:});
+    moved = false(2, 2);
+    wheel_names = {'left', 'right'};
+    for wheel = 1:2
+        if wheel > 1
+            fprintf('Release both wheels and wait for the next prompt.\n');
+            pause(2);
+        end
+        baseline = hw.readTicks();
+        fprintf('Turn only the physical %s wheel by hand now.\n', wheel_names{wheel});
+        for i = 1:10
+            pause(1);
+            ticks = hw.readTicks();
+            validateattributes(ticks, {'numeric'}, {'real', 'finite', 'size', [2 1]});
+            fprintf('Reading %02d: %d %d\n', i, ticks);
+            moved(:, wheel) = moved(:, wheel) | (ticks ~= baseline);
+        end
+        detected_ports = hw_params.ports(moved(:, wheel));
+        if isempty(detected_ports)
+            fprintf('No port registered movement during the %s-wheel check.\n', wheel_names{wheel});
+        else
+            fprintf('%s wheel check detected movement on port(s) %s.\n', ...
+                wheel_names{wheel}, strjoin(detected_ports, ', '));
+        end
     end
-end
 
-serial_path = strtrim(input( ...
-    'Serial path (press Enter to auto-detect): ', 's'));
-
-fprintf('\nConnecting to EV3 over Bluetooth...\n');
-try
-    if isempty(serial_path)
-        hw = hw_ev3(hw_params, 'bt');
+    hw.stop();
+    clear connection_cleanup;
+    if all(diag(moved))
+        fprintf('Both encoders registered movement on the configured ports.\n');
+        if moved(1, 2) || moved(2, 1)
+            fprintf('Extra movement was also detected. Hold the other wheel still to verify isolation.\n');
+        end
+    elseif isequal(moved, logical(fliplr(eye(2))))
+        warning('test_connection:ReversedWheelPorts', ...
+            'Both encoders responded. Observed mapping was left=%s, right=%s.', ...
+            hw_params.ports{2}, hw_params.ports{1});
     else
-        hw = hw_ev3(hw_params, 'bt', serial_path);
+        warning('test_connection:WheelMappingUnconfirmed', ...
+            'The test could not confirm one encoder per physical wheel.');
     end
-catch ME
-    fprintf(2, 'Connection failed:\n%s\n', ME.message);
-    return;
 end
-
-% Deleting the interface stops the motors and closes the serial connection.
-connection_cleanup = onCleanup(@() delete(hw));
-fprintf('Bluetooth connection initialized.\n');
-
-%% Inspect and test the hardware interface
-fprintf('\nHardware interface: %s\n', class(hw));
-disp(methods(hw));
-
-fprintf('\nEncoder test\n');
-for i = 1:10
-    ticks = hw.readTicks();
-    if ~isnumeric(ticks) || numel(ticks) ~= 2
-        error('readTicks must return two numeric encoder values.');
-    end
-
-    fprintf('Reading %02d: ', i);
-    disp(ticks(:).');
-    pause(0.5);
-end
-
-fprintf('Encoder communication successful.\n');
-hw.stop();
-fprintf('Stop command sent; releasing Bluetooth connection.\n');
-clear connection_cleanup hw;

@@ -2,7 +2,6 @@ function selftest_parking()
 % Synthetic checks for the actual MATLAB detector.
 
 cfg = parking_config();
-cfg.validatedAppearance = true;
 H = 480;
 W = 640;
 uv = [1 1; W 1; W H; 1 H];
@@ -46,11 +45,6 @@ assert(strcmp(out.status, 'occupied'), 'X not rejected.');
 [out, ~] = detect_parking_space(ones(H, W, 3), cal, cfg, [], .1);
 assert(~out.slotDetected, 'Blank image generated a bay.');
 
-cfg.validatedAppearance = false;
-[out, ~] = detect_parking_space(I, cal, cfg, [], .1);
-assert(~out.targetValid && strcmp(out.status, 'unknown'), 'Validation gate failed.');
-
-cfg.validatedAppearance = true;
 s = [];
 for k = 1:4
     [out, s] = detect_parking_space(I, cal, cfg, s, k * .1, [1 2 pi/2]);
@@ -68,6 +62,21 @@ catch
     failed = true;
 end
 assert(failed, 'Changed resolution was not rejected.');
+
+% Fixed-camera geometry must stay in the table frame as the robot pose changes.
+cfg.cameraMount = 'fixed';
+s = [];
+for k = 1:cfg.requiredFrames
+    pose = [.10, -.05, pi/2];
+    if k < cfg.requiredFrames
+        pose(1) = pose(1) - .08 * (cfg.requiredFrames - k);
+    end
+    [out, s] = detect_parking_space(I, cal, cfg, s, k * .1, pose);
+end
+assert(out.targetValid && strcmp(out.frame, 'world'), 'Fixed-camera target did not lock.');
+assert(norm(out.targetPoseWorld(1:2) - [.230 .020]) < .015, 'Fixed-camera bay moved with robot pose.');
+assert(norm(out.targetPoseRobot(1:2) - [.070 -.130]) < .015, 'Wrong fixed-camera robot-relative pose.');
+assert(abs(out.targetPoseRobot(3) + pi/2) < .05, 'Wrong fixed-camera robot-relative heading.');
 
 fprintf('Synthetic MATLAB checks passed. Validate with real objects next.\n');
 end

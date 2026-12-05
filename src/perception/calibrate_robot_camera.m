@@ -4,6 +4,7 @@ function cal = calibrate_robot_camera(imageFile, pointFile, slotWidth, slotDepth
 % Click in exactly the CSV order. Robot MUST remain stationary during this step.
 % Origin: midpoint between drive wheels projected onto the table.
 % Width/depth: OUTER tape extents of a bay; tapeWidth: actual tape width.
+narginchk(5, 6);
 if nargin < 6, cameraParams = []; end
 assert(all(isfinite([slotWidth slotDepth tapeWidth])) && ...
     all([slotWidth slotDepth tapeWidth] > 0), 'Measurements must be positive metres.');
@@ -28,8 +29,9 @@ end
 cal.imageToRobot = fitgeotform2d(uv(1:nFit,:),xy(1:nFit,:),'projective');
 predicted = transformPointsForward(cal.imageToRobot,uv(nFit+1:end,:));
 errors = vecnorm(predicted-xy(nFit+1:end,:),2,2);
-disp(table(xy(nFit+1:end,1),xy(nFit+1:end,2),errors, ...
-    'VariableNames',{'MeasuredX','MeasuredY','ErrorMetres'}));
+disp(table((nFit+1:n).', xy(nFit+1:end,1), xy(nFit+1:end,2), ...
+    predicted(:,1), predicted(:,2), errors, ...
+    'VariableNames',{'Point','MeasuredX','MeasuredY','PredictedX','PredictedY','ErrorMetres'}));
 assert(all(isfinite(errors)) && max(errors)<=0.01, ...
     'Check-point error exceeds 1 cm. Check clicks, ruler measurements or lens calibration.');
 cal.imageSize = [size(I,1) size(I,2)];
@@ -41,7 +43,8 @@ cal.maxCheckError = max(errors);
 h = convhull(xy(1:nFit,1),xy(1:nFit,2));
 cal.validGroundPolygon = xy(h,:);
 cal.frame = 'robot: x forward, y left, metres, radians CCW';
-save('robot_camera_calibration.mat','cal');
+repo_dir = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+save(fullfile(repo_dir, 'robot_camera_calibration.mat'), 'cal');
 title('Calibration saved; do not change camera mounting, resolution or focus');
 if isgraphics(f), drawnow; end
 end

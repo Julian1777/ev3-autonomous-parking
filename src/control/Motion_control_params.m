@@ -11,14 +11,14 @@ p.dt = sys.mpc.dt;           % control period [s] (10 Hz). Must match master loo
 
 
 % --- Geometry (MEASURE) -------------------------------------------------
-p.wheel_radius = 0.028;      % measure wheel radius 
+p.wheel_radius = sys.robot.wheel_radius;
 p.track_width  = sys.robot.track_width; % distance between the wheel contact points [m]
 p.ticks_per_rev = 360;       % encoder ticks per wheel revolution which needs to be measured (optical rotary encoders(360 = 1 full rotation)
 
 
 
 % --- Hardware mapping ---------------------------------------------------
-p.ports     = {'B','C'};     % left and right motor ports
+p.ports     = {'A','D'};     % left and right motor ports
 p.motor_dir = [1 1];         % flip a sign if a motor is mounted mirrored
 
 

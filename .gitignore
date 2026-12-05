@@ -11,3 +11,8 @@ b82a4c2 (Ignore macOS .DS_Store files)
 
 *.asv
 a2e92b6 (Ignore MATLAB autosave files)
+
+# Locally built EV3 USB HID bridge
+/src/control/ev3_usb_hid.mex*
+
+media/

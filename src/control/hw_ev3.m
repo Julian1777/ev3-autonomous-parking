@@ -1,8 +1,9 @@
 classdef hw_ev3 < handle
-    % Native Bluetooth serial interface for LEGO EV3 motors and encoders.
+    % USB and Bluetooth interface for LEGO EV3 motors and encoders.
 
     properties (Access = private)
         transport
+        usbOpen = false
         p
         messageCounter = uint16(0)
         timeout = 3
@@ -13,12 +14,37 @@ classdef hw_ev3 < handle
             if nargin < 2 || isempty(connection)
                 connection = 'bt';
             end
+            obj.validateParams(p);
+            obj.p = p;
+            if strcmpi(connection, 'usb')
+                if ~isempty(varargin)
+                    error('hw_ev3:InvalidUSBArguments', ...
+                        'USB does not take a serial-device path.');
+                end
+                obj.openUSB();
+                try
+                    obj.stop();
+                    types = obj.readMotorTypes();
+                    ports = [obj.motorPortIndex(1), obj.motorPortIndex(2)] + 1;
+                    if ~all(ismember(types(ports), [7 8]))
+                        error('hw_ev3:MotorNotDetected', ...
+                            ['Expected EV3 motors on ports %s and %s. The brick reports ' ...
+                            'motor/device types A=%d, B=%d, C=%d, D=%d ' ...
+                            '(7 = large motor, 8 = medium motor, 126 = disconnected).'], ...
+                            obj.p.ports{:}, types(1), types(2), types(3), types(4));
+                    end
+                    obj.readTicks();
+                catch ME
+                    obj.closeTransport();
+                    rethrow(ME);
+                end
+                return;
+            end
             if ~any(strcmpi(char(connection), {'bt', 'bluetooth'}))
                 error('hw_ev3:UnsupportedConnection', ...
-                    'Native EV3 communication currently supports Bluetooth only.');
+                    'Use USB or Bluetooth for the EV3 connection.');
             end
 
-            obj.validateParams(p);
             serialPath = obj.resolveSerialPath(varargin{:});
 
             if isempty(which('serialport'))
@@ -37,7 +63,6 @@ classdef hw_ev3 < handle
                     serialPath, ME.message);
             end
 
-            obj.p = p;
             try
                 obj.sendDirectCommand([ ...
                     uint8(hex2dec('B2')), uint8(0), obj.allPortsMask()], 0, false);
@@ -82,14 +107,17 @@ classdef hw_ev3 < handle
             obj.sendDirectCommand(command, 0, false);
         end
 
-        function stop(obj)
+        function stop(obj, brake)
+            if nargin < 2
+                brake = true;
+            end
             command = [ ...
-                uint8(hex2dec('A3')), uint8(0), obj.allPortsMask(), uint8(1)];
+                uint8(hex2dec('A3')), uint8(0), obj.allPortsMask(), uint8(brake)];
             obj.sendDirectCommand(command, 0, false);
         end
 
         function delete(obj)
-            if ~isempty(obj.transport)
+            if ~isempty(obj.transport) || obj.usbOpen
                 try
                     obj.stop();
                 catch ME
@@ -102,6 +130,17 @@ classdef hw_ev3 < handle
     end
 
     methods (Access = private)
+        function types = readMotorTypes(obj)
+            % GET_TYPEMODE returns two bytes per output port (type then mode).
+            command = zeros(1, 24, 'uint8');
+            for i = 0:3
+                command(6*i + (1:6)) = uint8([hex2dec('99') 5 0 (16+i) ...
+                    (hex2dec('60')+2*i) (hex2dec('61')+2*i)]);
+            end
+            response = obj.sendDirectCommand(command, 8, true);
+            types = double(response(6:2:12));
+        end
+
         function validateParams(~, p)
             required = {'ports', 'motor_dir', 'pwm_max'};
             for i = 1:numel(required)
@@ -190,12 +229,14 @@ classdef hw_ev3 < handle
         end
 
         function response = sendDirectCommand(obj, bytecodes, globalBytes, expectReply)
-            if isempty(obj.transport)
-                error('hw_ev3:Disconnected', 'The EV3 serial connection is closed.');
+            if isempty(obj.transport) && ~obj.usbOpen
+                error('hw_ev3:Disconnected', 'The EV3 connection is closed.');
             end
 
             obj.messageCounter = uint16(mod(double(obj.messageCounter) + 1, 65536));
             counter = obj.messageCounter;
+            % Use acknowledged commands for USB, including motor writes.
+            expectReply = expectReply || obj.usbOpen;
             if expectReply
                 commandType = uint8(0);
             else
@@ -214,10 +255,16 @@ classdef hw_ev3 < handle
                 uint8(bitand(counter, uint16(255))), ...
                 uint8(bitshift(counter, -8)), body];
 
-            write(obj.transport, packet, 'uint8');
             response = [];
+            if obj.usbOpen
+                response = ev3_usb_hid('exchange', packet, obj.timeout);
+            else
+                write(obj.transport, packet, 'uint8');
+                if expectReply
+                    response = obj.readFrame();
+                end
+            end
             if expectReply
-                response = obj.readFrame();
                 responseCounter = uint16(response(3)) + ...
                     bitshift(uint16(response(4)), 8);
                 if responseCounter ~= counter
@@ -265,7 +312,42 @@ classdef hw_ev3 < handle
             bytes = bytes(:).';
         end
 
+        function openUSB(obj)
+            if ~ismac
+                error('hw_ev3:UnsupportedUSBPlatform', ...
+                    'The native EV3 USB bridge requires macOS.');
+            end
+            if exist('ev3_usb_hid', 'file') ~= 3
+                sourceDir = fileparts(mfilename('fullpath'));
+                libraryDir = fullfile(matlabroot, 'bin', computer('arch'));
+                outputFile = fullfile(sourceDir, ['ev3_usb_hid.' mexext]);
+                arguments = {'-I', fullfile(matlabroot, 'extern', 'include'), ...
+                    '-L', libraryDir, ['-Wl,-rpath,' libraryDir], ...
+                    '-o', outputFile, fullfile(sourceDir, 'ev3_usb_hid.c'), ...
+                    fullfile(matlabroot, 'extern', 'version', 'c_mexapi_version.c')};
+                % Quote every argument for the POSIX shell, including paths with apostrophes.
+                quote = char(39);
+                arguments = cellfun(@(arg) [quote strrep(arg, quote, ...
+                    [quote char(34) quote char(34) quote]) quote], ...
+                    arguments, 'UniformOutput', false);
+                [status, output] = system(['/usr/bin/clang -bundle -lmex -lmx ' ...
+                    '-framework IOKit -framework CoreFoundation ' strjoin(arguments, ' ')]);
+                if status ~= 0
+                    error('hw_ev3:USBBridgeBuildFailed', ...
+                        ['Could not build the EV3 USB bridge. Install the Xcode ' ...
+                        'Command Line Tools with xcode-select --install.\n%s'], output);
+                end
+                rehash;
+            end
+            ev3_usb_hid('open');
+            obj.usbOpen = true;
+        end
+
         function closeTransport(obj)
+            if obj.usbOpen
+                ev3_usb_hid('close');
+                obj.usbOpen = false;
+            end
             obj.transport = [];
         end
     end

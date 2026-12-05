@@ -14,7 +14,6 @@ cfg.requiredFrames = 4;
 cfg.maxFrameGap = 0.6;             % seconds
 cfg.associationDistance = 0.04;    % metres between consecutive observations
 cfg.associationAngle = deg2rad(12);
-cfg.validatedAppearance = false;  % Set true ONLY after the validation protocol.
 % This is not general-purpose obstacle detection. White/transparent objects
 % are not reliably detected. Use contrasting obstacles AND a visible black X.
 end

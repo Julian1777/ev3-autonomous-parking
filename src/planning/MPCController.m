@@ -120,7 +120,7 @@ classdef MPCController < handle
             obj.opti.minimize(total_cost);
         end
 
-        function [u_opt, v_target, omega_target] = solve(obj, current_state, reference_traj, prev_u)
+        function [u_opt, v_target, omega_target, X_sol] = solve(obj, current_state, reference_traj, prev_u)
             if nargin < 4
                 prev_u = [0; 0]; % Default previous control input if not provided
             end
