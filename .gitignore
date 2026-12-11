@@ -5,14 +5,8 @@ HEAD
 *.DS_Store
 src/planning/test/animate_parking.m
 
-.DS_Store
- HEAD
-b82a4c2 (Ignore macOS .DS_Store files)
-
 *.asv
-a2e92b6 (Ignore MATLAB autosave files)
 
-# Locally built EV3 USB HID bridge
-/src/control/ev3_usb_hid.mex*
-
-media/
+media/calibration
+media/robot
+media/planning
